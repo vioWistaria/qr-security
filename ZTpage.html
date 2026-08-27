@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>二维码安全检测系统</title>
+<script src="/static/chart.umd.min.js"></script>
+<style>
+body {
+    font-family: Arial;
+    margin: 0;
+    padding: 20px;
+}
+h1 { text-align: center; font-size: 34px; }
+
+.container {
+    display: flex;
+    gap: 30px;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+.left-panel {
+    flex: 3;
+    min-width: 600px;
+}
+.right-panel {
+    flex: 1.5;
+    background: #f9f9f9;
+    border: 1px solid #ddd;
+    padding: 15px;
+    border-radius: 8px;
+    max-height: 700px;
+    overflow-y: auto;
+}
+
+.upload-box {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 25px;
+    margin-top: 30px;
+}
+.custom-file {
+    padding: 12px 20px;
+    background: #ddd;
+    cursor: pointer;
+    font-size: 16px;
+    border-radius: 4px;
+}
+input[type="file"] { display: none; }
+button {
+    padding: 12px 25px;
+    font-size: 16px;
+    cursor: pointer;
+    border: none;
+    border-radius: 4px;
+    background: #007bff;
+    color: white;
+}
+button:hover { background: #0056b3; }
+
+.result-box {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 18px;
+}
+.chart-box {
+    width: 100%;
+    margin: 20px auto;
+}
+.right-panel h3 {
+    margin-top: 0;
+}
+.feature-list {
+    margin-top: 15px;
+    list-style: none;
+    padding: 0;
+}
+.feature-list li {
+    padding: 5px 0;
+    border-bottom: 1px solid #eee;
+}
+
+.history-session {
+    cursor: pointer;
+    padding: 8px;
+    margin: 5px 0;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    transition: 0.2s;
+}
+.history-session:hover {
+    background: #e6f0ff;
+}
+.history-session.active {
+    background: #d0e4ff;
+    font-weight: bold;
+}
+
+.config-box {
+    margin-top: 30px;
+    padding: 15px;
+    background: #f1f1f1;
+    border-radius: 6px;
+}
+.config-box input {
+    width: 60px;
+    margin: 0 10px;
+}
+</style>
+</head>
+<body>
+
+<h1>二维码安全检测系统</h1>
+
+<div class="container">
+    <div class="left-panel">
+        <div class="upload-box">
+            <label class="custom-file">
+                选择文件
+                <input type="file" id="file">
+            </label>
+            <button onclick="upload()">上传并检测</button>
+            <button onclick="resetAll()">重置</button>
+        </div>
+
+        <div id="result" class="result-box"></div>
+
+        <div class="chart-box">
+            <canvas id="chart"></canvas>
+        </div>
+
+        <div class="config-box">
+            <strong>决策阈值设置：</strong>
+            <label>低风险阈值 <input id="lowTh" type="number" value="60" min="0" max="100"></label>
+            <label>高风险阈值 <input id="highTh" type="number" value="80" min="0" max="100"></label>
+            <button onclick="updateConfig()">应用</button>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <h3>📋 历史会话</h3>
+        <div id="historyList"></div>
+
+        <h3>🔍 本次影响因素 Top3</h3>
+        <ul id="featureList" class="feature-list"></ul>
+    </div>
+</div>
+
+<script>
+let chart = null;
+let allSessions = [];
+let currentSessionIdx = 0;
+let displaySessionIdx = -1;   // 当前图表显示的会话索引，-1表示显示当前活动会话
+
+let lowLineDataset, highLineDataset;
+
+function initChart() {
+    const ctx = document.getElementById('chart');
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: ['1'],
+            datasets: []
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: { min: 0, max: 100 }
+            }
+        }
+    });
+
+    const lowVal = parseInt(document.getElementById('lowTh').value) || 60;
+    const highVal = parseInt(document.getElementById('highTh').value) || 80;
+
+    lowLineDataset = {
+        label: '低风险线(' + lowVal + ')',
+        data: [lowVal],
+        borderDash: [5, 5],
+        borderColor: 'green',
+        fill: false,
+        pointRadius: 0
+    };
+    highLineDataset = {
+        label: '高风险线(' + highVal + ')',
+        data: [highVal],
+        borderDash: [5, 5],
+        borderColor: 'red',
+        fill: false,
+        pointRadius: 0
+    };
+
+    chart.data.datasets.push(lowLineDataset, highLineDataset);
+    chart.update();
+}
+
+// 根据 displaySessionIdx 重建图表（只显示一个会话+两条阈值线）
+function rebuildChart() {
+    if (!chart) return;
+
+    let idx = displaySessionIdx;
+    if (idx === -1 || idx >= allSessions.length) {
+        idx = currentSessionIdx;
+    }
+    const sessionData = (allSessions.length > 0 && idx < allSessions.length) ? allSessions[idx] : [];
+
+    const maxLen = sessionData.length || 1;
+    chart.data.labels = Array.from({ length: maxLen }, (_, i) => i + 1);
+
+    // 移除所有会话数据集，只保留最后两个阈值线
+    while (chart.data.datasets.length > 2) {
+        chart.data.datasets.shift();
+    }
+
+    const dataset = {
+        label: `Session ${idx + 1}${idx === currentSessionIdx ? ' (当前)' : ''}`,
+        data: sessionData.slice(),
+        borderColor: 'rgb(0, 123, 255)',
+        backgroundColor: 'rgba(0,123,255,0.1)',
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.1
+    };
+    chart.data.datasets.unshift(dataset);
+
+    const lowVal = parseInt(document.getElementById('lowTh').value) || 60;
+    const highVal = parseInt(document.getElementById('highTh').value) || 80;
+    lowLineDataset.data = Array(maxLen).fill(lowVal);
+    highLineDataset.data = Array(maxLen).fill(highVal);
+    lowLineDataset.label = '低风险线(' + lowVal + ')';
+    highLineDataset.label = '高风险线(' + highVal + ')';
+
+    chart.update();
+    renderHistoryPanel();
+}
+
+function renderHistoryPanel() {
+    const container = document.getElementById('historyList');
+    container.innerHTML = '';
+
+    if (allSessions.length === 0) {
+        container.innerHTML = '<p style="color:#999">暂无历史记录</p>';
+        return;
+    }
+
+    allSessions.forEach((session, idx) => {
+        const div = document.createElement('div');
+        const isActive = idx === currentSessionIdx;
+        const isDisplay = (idx === displaySessionIdx) || (displaySessionIdx === -1 && isActive);
+        div.className = 'history-session' + (isDisplay ? ' active' : '');
+        div.innerHTML = `Session ${idx + 1} (${session.length}次扫描)${isActive ? ' 🔵' : ''}`;
+        div.onclick = () => {
+            displaySessionIdx = idx;
+            rebuildChart();
+        };
+        container.appendChild(div);
+    });
+
+    if (displaySessionIdx !== -1 && displaySessionIdx !== currentSessionIdx) {
+        const backBtn = document.createElement('div');
+        backBtn.className = 'history-session';
+        backBtn.style.background = '#e8f0fe';
+        backBtn.innerHTML = '⬅️ 回到当前会话';
+        backBtn.onclick = () => {
+            displaySessionIdx = -1;
+            rebuildChart();
+        };
+        container.appendChild(backBtn);
+    }
+}
+
+function upload() {
+    const fileInput = document.getElementById('file');
+    const file = fileInput.files[0];
+    if (!file) {
+        alert("请选择文件");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    fetch("/scan", {
+        method: "POST",
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            document.getElementById("result").innerHTML =
+                "<span style='color:red'>" + data.error + "</span>";
+            return;
+        }
+
+        document.getElementById("result").innerHTML =
+            `内容：${data.content}<br>
+             类型：${data.category}<br>
+             评分：${data.score}<br>
+             决策：${colorDecision(data.decision)}`;
+
+        const featList = document.getElementById('featureList');
+        if (data.top_features && data.top_features.length > 0) {
+            featList.innerHTML = data.top_features.map(f =>
+                `<li><b>${f.name}</b> = ${f.value.toFixed(2)}，贡献度 ${f.contribution.toFixed(2)}</li>`
+            ).join('');
+        } else {
+            featList.innerHTML = '<li>模型未提供特征重要性（已使用特征强度回退）</li>';
+        }
+
+        allSessions = data.sessions || [];
+        currentSessionIdx = data.current_session_index || 0;
+
+        // 扫描后自动切换回当前活动会话
+        displaySessionIdx = -1;
+        rebuildChart();
+    })
+    .catch(err => {
+        document.getElementById("result").innerHTML = "<span style='color:red'>请求失败</span>";
+    });
+}
+
+function resetAll() {
+    fetch("/reset", { method: "POST" })
+      .then(res => res.json())
+      .then(data => {
+          if (data.status === 'ok') {
+              allSessions = data.sessions;
+              currentSessionIdx = data.current_session_index;
+              displaySessionIdx = -1;
+              rebuildChart();
+              document.getElementById('file').value = "";
+              document.getElementById("result").innerHTML = "";
+              document.getElementById('featureList').innerHTML = "";
+          }
+      })
+      .catch(err => console.warn("重置失败", err));
+}
+
+function updateConfig() {
+    const lowTh = parseInt(document.getElementById('lowTh').value) || 60;
+    const highTh = parseInt(document.getElementById('highTh').value) || 80;
+    fetch("/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ low_threshold: lowTh, high_threshold: highTh })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 'ok') {
+            rebuildChart();
+            alert("阈值已更新");
+        }
+    })
+    .catch(err => alert("配置更新失败"));
+}
+
+function colorDecision(decision) {
+    if (decision.includes("高风险"))
+        return "<span style='color:red'>" + decision + "</span>";
+    if (decision.includes("中风险"))
+        return "<span style='color:orange'>" + decision + "</span>";
+    return "<span style='color:green'>" + decision + "</span>";
+}
+
+// 页面初始化
+initChart();
+
+// 初次加载历史
+fetch("/history")
+  .then(res => res.json())
+  .then(data => {
+      allSessions = data.sessions || [];
+      currentSessionIdx = data.current_session_index || 0;
+      displaySessionIdx = -1;
+      rebuildChart();
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

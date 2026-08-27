@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: qr-security-config
+  namespace: qr-security
+data:
+  LOW_THRESHOLD: "60"
+  HIGH_THRESHOLD: "80"
