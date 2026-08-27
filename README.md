@@ -75,6 +75,25 @@ docker compose up -d
 
 访问 `http://<服务器IP>:8080/ZTpage.html`。
 
+## 国内镜像说明
+
+本仓库所有外部依赖均已指向国内镜像，构建时无需额外配置：
+
+- Docker 基础镜像与监控组件镜像 → DaoCloud 加速
+  （`docker.m.daocloud.io`，gcr.io 系使用 `gcr.m.daocloud.io`）
+- apt 系统依赖 → 阿里云 apt 源（Dockerfile 内自动替换）
+- pip 依赖 → 阿里云 PyPI（Dockerfile 与 CI 均已指定）
+
+如果某个加速地址失效，可整体换回官方地址，或改用你自己的
+阿里云/腾讯云容器镜像加速器，改动位置：`Dockerfile`、`docker-compose.monitoring.yml`。
+也可以在服务器 `/etc/docker/daemon.json` 配置 `registry-mirrors` 统一加速 Docker Hub 镜像。
+
+服务器安装 Docker 时同样建议走国内源：
+
+```bash
+curl -fsSL https://get.docker.com | bash -s docker --mirror Aliyun
+```
+
 ## CI/CD（自动测试与部署）
 
 仓库包含两条流水线：
@@ -97,6 +116,8 @@ Runner 只主动连接 GitHub 拉取任务（出站），没有任何国外 IP �
 
 ```bash
 mkdir -p actions-runner && cd actions-runner
+# 官方地址下载慢时，可在 URL 前加 ghproxy 加速前缀，例如：
+# https://ghproxy.net/https://github.com/actions/runner/releases/download/...
 curl -o runner.tar.gz -L \
   https://github.com/actions/runner/releases/download/v2.323.0/actions-runner-linux-x64-2.323.0.tar.gz
 tar xzf runner.tar.gz

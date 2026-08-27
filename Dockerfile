@@ -1,12 +1,20 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+# 基础镜像走 DaoCloud 国内加速（官方地址为 python:3.12-slim）
+FROM docker.m.daocloud.io/library/python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=100
 
-# pyzbar 需要 libzbar0，opencv 需要 libgl1 / libglib2.0-0
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# 先替换为阿里云 apt 源，再安装系统依赖
+# （pyzbar 需要 libzbar0，opencv 需要 libgl1 / libglib2.0-0）
+RUN sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
+        /etc/apt/sources.list.d/debian.sources 2>/dev/null; \
+    sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
+        /etc/apt/sources.list 2>/dev/null; \
+    apt-get update -o Acquire::http::Timeout=30 \
+    && apt-get install -y --no-install-recommends \
         libzbar0 \
         libgl1 \
         libglib2.0-0 \
@@ -15,7 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /srv/app
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# pip 走阿里云 PyPI 镜像
+RUN pip install -i https://mirrors.aliyun.com/pypi/simple/ --timeout 100 -r requirements.txt
 
 COPY ZTapp.py ZeroT_QR_Detect.py modelhere.py ZTpage.html ./
 COPY static/ ./static/
