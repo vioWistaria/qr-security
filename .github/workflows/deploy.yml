@@ -1,0 +1,30 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    # 自托管 Runner 运行在云服务器本机：
+    # - 构建、部署都在服务器上完成，CI 不需要 SSH 进服务器
+    # - 因此不会触发云厂商"国外高危 IP 登录"告警
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 构建镜像
+        run: docker build -t qr-security:latest .
+
+      - name: 重启服务
+        run: docker compose up -d --force-recreate --remove-orphans
+
+      - name: 健康检查
+        run: |
+          sleep 8
+          curl -fsS http://127.0.0.1:8080/healthz || exit 1
+
+      # 以后若迁移到 k3s，把"构建镜像/重启服务"两步替换为：
+      #   docker save qr-security:latest | sudo k3s ctr images import -
+      #   sudo kubectl -n qr-security rollout restart deployment/qr-security

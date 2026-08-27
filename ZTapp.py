@@ -1,10 +1,11 @@
-from flask import Flask, request, jsonify, send_from_directory, redirect
+from flask import Flask, request, jsonify, send_from_directory, redirect, Response
 from flask_cors import CORS
 from pyzbar.pyzbar import decode
 import cv2
 import numpy as np
 import re
 import os
+import time
 import ZeroT_QR_Detect as zd
 
 app = Flask(__name__)
@@ -19,6 +20,23 @@ CONFIG = {
     "low_threshold": int(os.environ.get("LOW_THRESHOLD", "60")),
     "high_threshold": int(os.environ.get("HIGH_THRESHOLD", "80"))
 }
+
+# ========= Prometheus 指标（可选依赖） =========
+try:
+    from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
+    METRICS_AVAILABLE = True
+except ImportError:
+    METRICS_AVAILABLE = False
+
+if METRICS_AVAILABLE:
+    SCAN_REQUESTS = Counter(
+        "qr_scan_requests_total", "二维码检测请求总数", ["category", "decision"]
+    )
+    SCAN_ERRORS = Counter("qr_scan_errors_total", "二维码检测失败数")
+    SCAN_DURATION = Histogram(
+        "qr_scan_duration_seconds", "二维码检测耗时（秒）",
+        buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0)
+    )
 
 # ========= 特征名称（与 extract_features 顺序严格一致）=========
 FEATURE_NAMES = [
@@ -72,6 +90,12 @@ def home():
 def healthz():
     return jsonify({"status": "ok", "service": "qr-security"})
 
+@app.route('/metrics')
+def metrics():
+    if not METRICS_AVAILABLE:
+        return "prometheus_client 未安装，指标不可用", 503
+    return Response(generate_latest(), mimetype=CONTENT_TYPE_LATEST)
+
 @app.route('/ZTpage.html')
 def serve_page():
     return send_from_directory('.', 'ZTpage.html')
@@ -79,18 +103,25 @@ def serve_page():
 @app.route('/scan', methods=['POST'])
 def scan_qr():
     global sessions, current_session_idx
+    start_time = time.time()
     try:
         file = request.files.get('file')
         if not file:
+            if METRICS_AVAILABLE:
+                SCAN_ERRORS.inc()
             return jsonify({"error": "没有文件"})
 
         file_bytes = np.frombuffer(file.read(), np.uint8)
         img = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
         if img is None:
+            if METRICS_AVAILABLE:
+                SCAN_ERRORS.inc()
             return jsonify({"error": "图片解析失败"})
 
         decoded = decode(img)
         if not decoded:
+            if METRICS_AVAILABLE:
+                SCAN_ERRORS.inc()
             return jsonify({"error": "未检测到二维码"})
 
         content = decoded[0].data.decode("utf-8")
@@ -105,6 +136,10 @@ def scan_qr():
             decision = "二次验证（中风险）"
         else:
             decision = "允许访问（低风险）"
+
+        if METRICS_AVAILABLE:
+            SCAN_REQUESTS.labels(category=category, decision=decision).inc()
+            SCAN_DURATION.observe(time.time() - start_time)
 
         # 维持会话长度
         if not sessions:
@@ -133,6 +168,8 @@ def scan_qr():
         })
 
     except Exception as e:
+        if METRICS_AVAILABLE:
+            SCAN_ERRORS.inc()
         return jsonify({"error": f"服务器异常: {str(e)}"})
 
 @app.route('/reset', methods=['POST'])

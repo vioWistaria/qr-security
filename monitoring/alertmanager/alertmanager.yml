@@ -1,0 +1,14 @@
+route:
+  receiver: serverchan
+  group_by: ["alertname"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: serverchan
+    # 替换为你的 Server酱 SendKey（https://sct.ftqq.com 获取）
+    # 收到告警后，微信会收到推送，形成"真实告警处理"的素材
+    webhook_configs:
+      - url: "https://sctapi.ftqq.com/你的SENDKEY.send"
+        send_resolved: true

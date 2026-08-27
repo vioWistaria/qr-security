@@ -11,7 +11,9 @@
 - 检测引擎：Python + scikit-learn（混合模型）+ OpenCV + pyzbar
 - 服务端：Flask + gunicorn
 - 前端：原生 HTML/JS + Chart.js（已本地化，不依赖外网 CDN）
-- 部署：Docker / Docker Compose / Kubernetes（k3s 兼容）
+- 部署：Docker / Docker Compose / Kubernetes（k3s 兼容，可选）
+- CI/CD：GitHub Actions（测试 + 自托管 Runner 自动部署）
+- 监控：Prometheus + Grafana + Alertmanager（含 Server酱 微信告警）
 
 ## 目录结构
 
@@ -24,9 +26,12 @@ qr-security/
 ├── static/chart.umd.min.js  # 本地化图表库
 ├── models/url_model.pkl     # 训练好的模型
 ├── tests/                   # 冒烟测试 + 测试用二维码
-├── deploy/k8s/              # Kubernetes 部署清单
+├── deploy/k8s/              # Kubernetes 部署清单（可选）
+├── monitoring/              # Prometheus / Grafana / Alertmanager 配置
+├── .github/workflows/       # CI 与部署流水线
 ├── Dockerfile
 ├── docker-compose.yml
+├── docker-compose.monitoring.yml
 └── requirements.txt
 ```
 
@@ -40,8 +45,12 @@ qr-security/
 | GET | `/history` | 历史会话 |
 | POST | `/config` | 动态调整低/高风险阈值 |
 | GET | `/healthz` | 健康检查（K8s 探针使用） |
+| GET | `/metrics` | Prometheus 指标（请求量/延迟/决策/错误） |
 
 阈值可通过环境变量 `LOW_THRESHOLD` / `HIGH_THRESHOLD` 配置，默认 60 / 80。
+
+如果未安装 `prometheus-client`，`/metrics` 返回 503，不影响其余功能；
+容器与 CI 中会自动安装，指标正常输出。
 
 ## 本地运行
 
@@ -65,6 +74,78 @@ docker compose up -d
 ```
 
 访问 `http://<服务器IP>:8080/ZTpage.html`。
+
+## CI/CD（自动测试与部署）
+
+仓库包含两条流水线：
+
+- `.github/workflows/ci.yml`：每次 push/PR 自动跑单元测试（依赖安装、模型加载、
+  健康检查、扫描接口），测试失败即失败，作为"代码质量门禁"。
+- `.github/workflows/deploy.yml`：push 到 main 后自动构建镜像并重启服务。
+
+### 部署方式：自托管 Runner（推荐，解决国外 IP 告警）
+
+云服务器厂商（如腾讯云主机安全）会拦截或告警"国外高危 IP 登录"。原因是
+GitHub 官方 Runner 在海外，它 SSH 到你的服务器时会被判定为异地登录。
+解决思路不是换平台，而是**让 CI 不再从国外 SSH 进你的服务器**：
+
+在服务器上装一个 GitHub Actions 自托管 Runner，代码、构建、部署全在服务器本机完成，
+Runner 只主动连接 GitHub 拉取任务（出站），没有任何国外 IP 入站登录，
+自然不会再触发告警。
+
+安装步骤（服务器上执行）：
+
+```bash
+mkdir -p actions-runner && cd actions-runner
+curl -o runner.tar.gz -L \
+  https://github.com/actions/runner/releases/download/v2.323.0/actions-runner-linux-x64-2.323.0.tar.gz
+tar xzf runner.tar.gz
+# 在 GitHub 仓库 Settings -> Actions -> Runners 新建 runner，
+# 复制生成的 token 填入下面命令
+./config.sh --url https://github.com/<你的账号>/qr-security --token <TOKEN> --labels self-hosted
+sudo ./svc.sh install
+sudo ./svc.sh start
+```
+
+把部署流水线的 `runs-on` 保持为 `self-hosted`，推送代码即可自动部署。
+
+### 备选方案
+
+- 用官方 Runner + SSH 部署：可行，但需要配置 `DEPLOY_HOST` / `DEPLOY_USER` /
+  `DEPLOY_KEY` 等 Secrets，且会触发国外 IP 告警，需要额外白名单，不推荐。
+- 换国内平台：腾讯云 CODING（与腾讯云同生态）、自建 GitLab（部署在你自己服务器上，
+  IP 完全国内）、Gitee Go。想全链路留在国内时再考虑。
+
+## 监控与告警
+
+监控栈与主服务放在同一台服务器，使用独立 Compose 文件：
+
+```bash
+docker compose up -d                        # 启动主服务
+docker compose -f docker-compose.monitoring.yml up -d   # 启动监控栈
+```
+
+组件与端口：
+
+| 组件 | 地址 | 作用 |
+| --- | --- | --- |
+| Prometheus | http://<IP>:9090 | 采集指标（应用、节点、容器） |
+| Grafana | http://<IP>:3000（admin / admin123） | 可视化仪表盘，已预置"QR 安全检测服务" |
+| node-exporter | 9100 | 服务器 CPU/内存/磁盘 |
+| cAdvisor | 内部 8080 | 容器资源使用 |
+| Alertmanager | 内部 9093 | 告警路由，默认推到 Server酱 微信推送 |
+
+预置告警规则（`monitoring/prometheus/alerts.yml`）：
+
+- 服务不可用（`up == 0` 超过 2 分钟）
+- 检测错误率 > 20%
+- 磁盘使用率 > 85%
+- 内存使用率 > 90%
+
+想收到微信告警：到 https://sct.ftqq.com 获取 SendKey，替换
+`monitoring/alertmanager/alertmanager.yml` 里的 URL 后重启 alertmanager。
+
+## 部署到 K8s（k3s，可选）
 
 ## 部署到 K8s（k3s）
 
@@ -93,11 +174,13 @@ docker compose up -d
 - 副本数、资源限制、探针都在 `deploy/k8s/deployment.yaml`，可按机器配置调整。
 - 阈值配置在 `deploy/k8s/configmap.yaml`，改后 `kubectl rollout restart deployment/qr-security` 生效。
 - 多副本时建议后续给 `sessions` 换 Redis/SQLite 持久化（当前为进程内内存会话，多副本下会话不共享）。
+- 如果暂时不做 K8s，直接忽略 `deploy/k8s/` 即可，不影响 CI 与监控。
 
 ## 已知限制与路线图
 
 - 检测会话保存在进程内存中，重启即清空；后续可接入 Redis 或 SQLite。
-- 尚未接入 CI/CD 与监控；下一步按以下顺序推进：
-  1. GitHub Actions：push → 构建镜像 → 推送 → SSH 自动部署
-  2. node_exporter + Prometheus + Grafana，并给 `/scan` 增加请求量与延迟指标
-  3. 运行稳定后沉淀真实运营数据（可用率、响应时间、检测准确率）
+- CI 与监控文件已就绪，按 README 步骤在服务器上启用即可。
+- 优先把 CI/CD 与监控做成"真实发生过的事"：跑通流水线、看到仪表盘曲线、
+  让告警真触发一次（例如手动停服务或填满磁盘），把处理过程记录下来。
+- K8s 降级为可选加分项：想深入时再装 k3s，用 `deploy/k8s/` 清单练习
+  副本伸缩、滚动发布、ConfigMap 配置；不装也不影响主线故事。

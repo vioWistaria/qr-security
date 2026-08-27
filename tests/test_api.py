@@ -16,6 +16,14 @@ class QrSecurityApiTest(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json()["status"], "ok")
 
+    def test_metrics_endpoint(self):
+        resp = self.client.get("/metrics")
+        if ZTapp.METRICS_AVAILABLE:
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn(b"qr_scan_requests_total", resp.data)
+        else:
+            self.assertEqual(resp.status_code, 503)
+
     def test_scan_benign_fixture(self):
         with open(os.path.join(FIXTURES, "01_S.png"), "rb") as f:
             payload = {"file": (io.BytesIO(f.read()), "01_S.png")}
