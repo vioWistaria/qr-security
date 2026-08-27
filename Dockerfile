@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DEFAULT_TIMEOUT=100
 
 # 先替换为阿里云 apt 源，再安装系统依赖
-# （pyzbar 需要 libzbar0，opencv 需要 libgl1 / libglib2.0-0）
+# （pyzbar 需要 libzbar0；OpenCV 已用 headless 版，不再需要 libgl1）
 RUN sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
         /etc/apt/sources.list.d/debian.sources 2>/dev/null; \
     sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
@@ -16,7 +16,6 @@ RUN sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://securi
     apt-get update -o Acquire::http::Timeout=30 \
     && apt-get install -y --no-install-recommends \
         libzbar0 \
-        libgl1 \
         libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -39,4 +38,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--timeout", "120", "ZTapp:app"]
+# 单 worker + 4 线程：模型只加载一次，内存占用小，同时保持并发能力
+CMD ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "1", "--threads", "4", "--timeout", "120", "ZTapp:app"]

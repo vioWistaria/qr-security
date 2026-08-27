@@ -75,6 +75,10 @@ docker compose up -d
 
 访问 `http://<服务器IP>:8080/ZTpage.html`。
 
+> 镜像已做精简：OpenCV 使用服务端专用版（`opencv-python-headless`），
+> 不含图形界面库，构建下载量和镜像体积都明显更小；gunicorn 采用
+> 单 worker + 4 线程，模型只加载一次，适合轻量服务器。
+
 ## 国内镜像说明
 
 本仓库所有外部依赖均已指向国内镜像，构建时无需额外配置：

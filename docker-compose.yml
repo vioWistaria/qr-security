@@ -9,6 +9,8 @@ services:
     environment:
       LOW_THRESHOLD: "60"
       HIGH_THRESHOLD: "80"
+    mem_limit: 512m
+    cpus: 1.0
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
       interval: 30s
