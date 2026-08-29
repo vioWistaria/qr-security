@@ -4,8 +4,9 @@ services:
     image: qr-security:latest
     container_name: qr-security
     restart: unless-stopped
+    # 只绑定本机，外部统一走 Nginx 反向代理（80）
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       LOW_THRESHOLD: "60"
       HIGH_THRESHOLD: "80"

@@ -84,7 +84,8 @@ def compute_top_features(clean_url):
 
 @app.route('/')
 def home():
-    return redirect('/ZTpage.html')
+    # 使用相对路径重定向，兼容挂在子路径（如 /qr/）下的场景
+    return redirect('ZTpage.html')
 
 @app.route('/healthz')
 def healthz():

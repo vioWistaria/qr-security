@@ -11,5 +11,5 @@ class HybridModel:
         rf_prob = self.rf.predict_proba(X)
 
         return 0.4 * lr_prob + 0.6 * rf_prob
-    #逻辑回顾+随机森林
+    # 逻辑回归 + 随机森林混合模型
 

@@ -22,8 +22,7 @@ jobs:
           sudo apt-get install -y libzbar0 libgl1
 
       - name: 安装 Python 依赖
-        # pip 走阿里云 PyPI 镜像；系统包保持官方源
-        # （GitHub 官方 Runner 位于境外，其 apt 源反而更快）
+        # pip 使用阿里云 PyPI 镜像
         run: pip install -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt
 
       - name: 运行测试

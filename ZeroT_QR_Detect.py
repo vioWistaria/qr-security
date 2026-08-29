@@ -102,7 +102,7 @@ def classify_content(content):
     return "TEXT"
 
 # ==========================
-# 3. 风险评分核心 (重点优化)
+# 3. 风险评分核心
 # ==========================
 
 def risk_score(content, category):
@@ -325,53 +325,8 @@ def sequence_risk_score(static_score, category):
 
     final_score = combine_sequence_score(static_score)
     return final_score, True
-#如果要跑多批量数据，解除这个的注释。
 
 def zero_trust_decision(score):
     if score >= 80: return "拒绝访问（高风险）"
     if score >= 60: return "二次验证（中风险）"
     return "允许访问（低风险）"
-
-#如果要展示单个执行的逻辑，解除这个的注释。
-"""
-def zero_trust_decision(score):
-    
-    
-    # 1. 创建临时主窗口并设置规格
-    root = Tk()
-    root.title("安全防御系统 - 决策中心")
-    
-    # 设置窗口大小：宽400x高200，并显示在屏幕中间
-    window_width = 1200
-    window_height = 800
-    screen_width = root.winfo_screenwidth()
-    screen_height = root.winfo_screenheight()
-    center_x = int(screen_width/2 - window_width/2)
-    center_y = int(screen_height/2 - window_height/2)
-    root.geometry(f'{window_width}x{window_height}+{center_x}+{center_y}')
-    
-    # 隐藏主窗口的图标，只保留弹窗逻辑（或者直接用 message box）
-    root.withdraw() 
-
-    if score >= 80:
-        # 高风险：使用 showerror 红色警告
-        messagebox.showerror("【高风险拦截】", 
-                             f"检测分值：{score}\n\n该二维码包含恶意攻击载荷，系统已强制终止访问！")
-        print(f"[-] 触发高风险策略，程序退出。")
-        root.destroy()
-        exit()
-        
-    elif score >= 50:
-        # 中风险：使用 askyesno 询问
-        # 这里弹窗会自动适应内容，如果还觉得小，建议直接用自定义 Toplevel 窗口
-        is_continue = messagebox.askyesno("【风险确认】", 
-                                          f"当前检测分值：{score}\n\n内容疑似钓鱼链接或异常指令，是否继续运行？")
-        root.destroy()
-        if not is_continue:
-            print(f"[-] 用户选择拦截。")
-            return "用户手动阻断"
-        return "二次验证通过"
-    
-    root.destroy()
-    return "允许访问（低风险）"
-"""

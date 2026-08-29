@@ -9,9 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # 先替换为阿里云 apt 源，再安装系统依赖
 # （pyzbar 需要 libzbar0；OpenCV 已用 headless 版，不再需要 libgl1）
-RUN sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
+RUN sed -i 's@http://deb.debian.org@http://mirrors.cloud.tencent.com@g; s@http://security.debian.org@http://mirrors.cloud.tencent.com@g' \
         /etc/apt/sources.list.d/debian.sources 2>/dev/null; \
-    sed -i 's@http://deb.debian.org@http://mirrors.aliyun.com@g; s@http://security.debian.org@http://mirrors.aliyun.com@g' \
+    sed -i 's@http://deb.debian.org@http://mirrors.cloud.tencent.com@g; s@http://security.debian.org@http://mirrors.cloud.tencent.com@g' \
         /etc/apt/sources.list 2>/dev/null; \
     apt-get update -o Acquire::http::Timeout=30 \
     && apt-get install -y --no-install-recommends \
@@ -23,7 +23,7 @@ WORKDIR /srv/app
 
 COPY requirements.txt .
 # pip 走阿里云 PyPI 镜像
-RUN pip install -i https://mirrors.aliyun.com/pypi/simple/ --timeout 100 -r requirements.txt
+RUN pip install -i https://mirrors.cloud.tencent.com/pypi/simple/ --timeout 100 -r requirements.txt
 
 COPY ZTapp.py ZeroT_QR_Detect.py modelhere.py ZTpage.html ./
 COPY static/ ./static/

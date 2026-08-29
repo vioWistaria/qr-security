@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>二维码安全检测系统</title>
-<script src="/static/chart.umd.min.js"></script>
+<script src="static/chart.umd.min.js"></script>
 <style>
 body {
     font-family: Arial;
@@ -281,7 +281,7 @@ function upload() {
     const formData = new FormData();
     formData.append("file", file);
 
-    fetch("/scan", {
+    fetch("scan", {
         method: "POST",
         body: formData
     })
@@ -321,7 +321,7 @@ function upload() {
 }
 
 function resetAll() {
-    fetch("/reset", { method: "POST" })
+    fetch("reset", { method: "POST" })
       .then(res => res.json())
       .then(data => {
           if (data.status === 'ok') {
@@ -340,7 +340,7 @@ function resetAll() {
 function updateConfig() {
     const lowTh = parseInt(document.getElementById('lowTh').value) || 60;
     const highTh = parseInt(document.getElementById('highTh').value) || 80;
-    fetch("/config", {
+    fetch("config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ low_threshold: lowTh, high_threshold: highTh })
@@ -367,7 +367,7 @@ function colorDecision(decision) {
 initChart();
 
 // 初次加载历史
-fetch("/history")
+fetch("history")
   .then(res => res.json())
   .then(data => {
       allSessions = data.sessions || [];

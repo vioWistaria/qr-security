@@ -7,8 +7,7 @@ route:
 
 receivers:
   - name: serverchan
-    # 替换为你的 Server酱 SendKey（https://sct.ftqq.com 获取）
-    # 收到告警后，微信会收到推送，形成"真实告警处理"的素材
+    # 将 SendKey 替换为实际值后启用微信推送
     webhook_configs:
       - url: "https://sctapi.ftqq.com/你的SENDKEY.send"
         send_resolved: true

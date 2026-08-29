@@ -3,22 +3,19 @@ services:
     image: docker.m.daocloud.io/prom/prometheus:v2.54.1
     container_name: prometheus
     restart: unless-stopped
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    ports:
-      - "9090:9090"
     volumes:
       - ./monitoring/prometheus:/etc/prometheus
       - prometheus-data:/prometheus
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.retention.time=15d"
+      - "--web.external-url=/prometheus/"
+      - "--web.route-prefix=/prometheus/"
 
   node-exporter:
     image: docker.m.daocloud.io/prom/node-exporter:v1.8.2
     container_name: node-exporter
     restart: unless-stopped
-    network_mode: host
     pid: host
     command:
       - "--path.rootfs=/host"
@@ -48,16 +45,20 @@ services:
       - alertmanager-data:/data
     command:
       - "--config.file=/etc/alertmanager/alertmanager.yml"
+      # external-url 必须是完整 URL（含 http/https）；换域名时同步修改
+      - "--web.external-url=https://convallaria.site/alertmanager/"
+      - "--web.route-prefix=/alertmanager/"
 
   grafana:
     image: docker.m.daocloud.io/grafana/grafana:11.1.0
     container_name: grafana
     restart: unless-stopped
-    ports:
-      - "3000:3000"
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin123
+      # 走旧项目域名/HTTPS；换域名或协议时同步修改
+      GF_SERVER_ROOT_URL: "https://convallaria.site/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
